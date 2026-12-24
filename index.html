@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="referrer" content="no-referrer" />
 <title>TypeWords × 33台词 — 考研英语 · 学习时实时视频例句</title>
 <style>
   :root{
@@ -91,8 +92,12 @@
   .play-overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
     background:rgba(0,0,0,.12);opacity:0;transition:opacity .2s}
   .vframe:hover .play-overlay{opacity:1}
-  .play-overlay span{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.9);
-    color:#1e293b;display:grid;place-items:center;font-size:18px;padding-left:3px}
+  .play-overlay span{pointer-events:auto;cursor:pointer;width:46px;height:46px;border-radius:50%;
+    background:rgba(255,255,255,.9);color:#1e293b;display:grid;place-items:center;font-size:18px;padding-left:3px}
+  @media(hover:none){
+    .play-overlay{opacity:1;background:transparent}
+    .play-overlay span{width:52px;height:52px;box-shadow:0 2px 12px rgba(0,0,0,.25)}
+  }
   .vbody{padding:12px 14px 14px}
   .ven{font-size:14px;line-height:1.5;font-weight:600;color:#1e293b}
   .ven mark{background:var(--link-soft);color:var(--link);padding:0 3px;border-radius:3px}
@@ -272,24 +277,29 @@ function renderSkeleton(){
   }
 }
 
-function attachVideo(video,it){
+function playVideo(video){
+  const p=video.play();
+  if(p&&p.catch)p.catch(()=>{setStatus('error','播放被拦截，请再点一次播放键')});
+}
+function attachVideo(video,it,wantPlay=false){
   const hlsReady=window.Hls&&Hls.isSupported();
   if(!it.videoUrl)return;
   const start=Math.max(0,(it.startMilsec||0)/1000-0.25);
   const stop=it.endMilsec?it.endMilsec/1000+0.5:null;
-  const seek=()=>{try{video.currentTime=start}catch(e){}};
+  const seek=()=>{try{if(start>0&&Math.abs(video.currentTime-start)>0.5)video.currentTime=start}catch(e){}};
   if(it.videoUrl.includes('.m3u8')&&hlsReady){
     const hls=new Hls({enableWorker:false,startPosition:start});
     activeHls.push(hls);
     hls.loadSource(it.videoUrl);
     hls.attachMedia(video);
-    hls.on(Hls.Events.MANIFEST_PARSED,seek);
+    hls.on(Hls.Events.MANIFEST_PARSED,()=>{seek();if(wantPlay)playVideo(video)});
     hls.on(Hls.Events.ERROR,(_,data)=>{
       if(data&&data.fatal){setStatus('error','视频流加载失败，可点「换一批」重试')}
     });
   }else{
     video.src=it.videoUrl;
     video.addEventListener('loadedmetadata',seek,{once:true});
+    if(wantPlay)playVideo(video);
   }
   // 只播放当前台词对应的片段，播完自动停
   video.addEventListener('timeupdate',()=>{
@@ -304,7 +314,7 @@ function renderVideos(items,word){
     const card=document.createElement('div');card.className='vcard';
     card.innerHTML=`
       <div class="vframe">
-        <video controls playsinline preload="none" poster="${it.coverUrl||''}"></video>
+        <video controls playsinline webkit-playsinline preload="none" referrerpolicy="no-referrer" poster="${it.coverUrl||''}"></video>
         <span class="vbadge verified">33台词 · 实时</span>
         <div class="play-overlay"><span>▶</span></div>
       </div>
@@ -313,15 +323,21 @@ function renderVideos(items,word){
         <div class="vcn">${it.cn||''}</div>
         <div class="vmeta"><span><b>${it.videoTitle||''}</b></span><span>${it.timeCode||''}</span></div>
       </div>`;
-    const frame=card.querySelector('.vframe'),video=card.querySelector('video');
+    const frame=card.querySelector('.vframe'),video=card.querySelector('video'),
+      overlay=card.querySelector('.play-overlay');
     let attached=false;
-    frame.addEventListener('click',()=>{
+    const toggle=()=>{
       document.querySelectorAll('video').forEach(v=>{if(v!==video)v.pause()});
-      if(!attached){attached=true;attachVideo(video,it)}
-      if(video.paused){
-        video.play().catch(()=>{});
-      }else{video.pause()}
+      if(!attached){attached=true;attachVideo(video,it,true)}
+      else if(video.paused){playVideo(video)}
+      else{video.pause()}
+    };
+    frame.addEventListener('click',e=>{
+      const r=frame.getBoundingClientRect();
+      if(e.clientY>r.bottom-46)return; // 让原生控制条自己处理
+      toggle();
     });
+    overlay.addEventListener('click',e=>{e.stopPropagation();toggle()});
     grid.appendChild(card);
   });
 }
@@ -342,7 +358,7 @@ async function tcRequest(path,params={},signal){
   Object.entries(q).forEach(([k,v])=>{if(v!==undefined&&v!==null)search.append(k,String(v))});
   const headers={'X-Signature':sig,'Accept':'application/json'};
   const token=getToken();if(token)headers['X-Token']=token;
-  const res=await fetch('https://33-api.agilestudio.cn/api'+path+'?'+search.toString(),
+  const res=await fetch('/api'+path+'?'+search.toString(),
     {headers,signal});
   const json=await res.json();
   if(json.code!==0)throw new Error(json.msg||'33台词 请求失败');
