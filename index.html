@@ -196,8 +196,8 @@
   <div id="emptyBox" class="empty" style="display:none"></div>
 
   <div class="footer">
-    <b>无预存例句、无预抓视频</b>：每次切到新单词，立即向 33台词 免费搜索接口现请求 3 条真实台词并加载对应视频片段（点播放才拉流）。<br />
-    仅调用 <code>/search</code> 与公开 m3u8 流，<b>不调用剪辑/下载接口，不消耗积分与算力</b>。点「导入词表」可换成自己的考研词表。
+    <b>无预存例句、无预抓视频</b>：每次切到新单词，立即向 33台词 免费搜索接口现请求 3 条真实台词，并实时拉取每句前后约 45 秒的 VTT 字幕（含上下文多句）。<br />
+    点播放后从目标句起连续播后续多句（最多 10 句），字幕随画面逐句切换（目标词黄色高亮），可开启循环反复听。仅调用 <code>/search</code>、<code>/vtt-subtitle</code> 与公开 m3u8 流，<b>不调用剪辑/下载接口，不消耗积分与算力</b>。
   </div>
 </main>
 
@@ -241,7 +241,7 @@ const TOKEN_KEY='typewords33tc_token';
 let words=window.KAOYAN_WORDS||[];
 const DEFAULT_WORDS=words;
 let idx=0, mode='follow', pageByWord={};
-let activeFetch=null, fetchSeq=0, activeHls=[];
+let activeFetch=null, fetchSeq=0, activeHls=[], activeCtx=null;
 const $=id=>document.getElementById(id);
 
 function getToken(){return localStorage.getItem(TOKEN_KEY)||''}
@@ -301,14 +301,64 @@ function playVideo(video){
   const p=video.play();
   if(p&&p.catch)p.catch(()=>{setStatus('error','播放被拦截，请再点一次播放键')});
 }
-function attachVideo(video,it,wantPlay=false,isLoop=()=>false){
+function parseVtt(text){
+  const toMs=t=>{const parts=String(t).trim().split(':');const sec=parseFloat(parts.pop());
+    const m=parseInt(parts.pop()||'0',10),h=parseInt(parts.pop()||'0',10);
+    return Math.round((h*3600+m*60+sec)*1000)};
+  const cues=[];
+  for(const block of String(text||'').replace(/\r/g,'').split(/\n{2,}/)){
+    const lines=block.split('\n').map(l=>l.trim()).filter(Boolean);
+    const ti=lines.findIndex(l=>l.includes('-->'));
+    if(ti<0||ti+1>=lines.length)continue;
+    const [a,b]=lines[ti].split('-->');
+    const start=toMs(a),end=toMs(b);
+    if(!isFinite(start)||!isFinite(end)||end<=start)continue;
+    cues.push({start,end,en:lines[ti+1]||'',cn:lines.slice(ti+2).join(' ')||''});
+  }
+  return cues.sort((x,y)=>x.start-y.start);
+}
+
+// 拉取目标句前后约 45 秒的字幕范围（VTT 一次返回多句上下文）
+function buildWindow(cues,it){
+  if(!cues||!cues.length||!it.startMilsec)return null;
+  let idx=cues.findIndex(c=>Math.abs(c.start-it.startMilsec)<=220);
+  if(idx<0)idx=cues.findIndex(c=>it.startMilsec>=c.start-60&&it.startMilsec<c.end);
+  if(idx<0)return null;
+  // 从目标句开始，连续播放最多 10 句（目标 + 后续 9 句）
+  const win=cues.slice(idx,idx+10);
+  const first=win[0],last=win[win.length-1];
+  return {cues:win,targetIdx:0,start:Math.max(0,first.start/1000-0.35),end:last.end/1000+0.5};
+}
+
+async function tcText(path,signal){
+  const q={_ts:Date.now()-9999,_platform:'web',_versioin:'0.2.5'};
+  const sig=md5(Object.keys(q).sort().map(k=>`${k}=${q[k]},`).join(''));
+  const search=new URLSearchParams();
+  Object.entries(q).forEach(([k,v])=>search.append(k,String(v)));
+  const res=await fetch('/api'+path+'?'+search.toString(),
+    {headers:{'X-Signature':sig,'Accept':'*/*'},signal});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  return await res.text();
+}
+
+async function fetchContext(it,signal){
+  if(!it.videoId||!it.startMilsec)return null;
+  // 比官网预览更长的上下文：目标句前约 10 秒、后约 40 秒
+  const from=Math.max(0,Math.floor((it.startMilsec-10000)/1000)*1000);
+  const to=Math.ceil((it.startMilsec+40000)/1000)*1000;
+  const text=await tcText(`/video/vtt-subtitle/${it.videoId}-${from}-${to}.vtt`,signal);
+  return buildWindow(parseVtt(text),it);
+}
+
+function attachVideo(video,it,wantPlay,isLoop,getWin,paintSub){
   const hlsReady=window.Hls&&Hls.isSupported();
   if(!it.videoUrl)return;
-  const start=Math.max(0,(it.startMilsec||0)/1000-0.25);
-  const stop=it.endMilsec?it.endMilsec/1000+0.5:null;
-  const seek=()=>{try{if(start>0&&Math.abs(video.currentTime-start)>0.5)video.currentTime=start}catch(e){}};
+  const bounds=()=>{const w=getWin();return w?{start:w.start,end:w.end}
+    :{start:Math.max(0,(it.startMilsec||0)/1000-0.25),end:it.endMilsec?it.endMilsec/1000+0.5:null}};
+  let b=bounds();
+  const seek=()=>{try{if(b.start>0&&Math.abs(video.currentTime-b.start)>0.5)video.currentTime=b.start}catch(e){}};
   if(it.videoUrl.includes('.m3u8')&&hlsReady){
-    const hls=new Hls({enableWorker:false,startPosition:start});
+    const hls=new Hls({enableWorker:false,startPosition:b.start});
     activeHls.push(hls);
     hls.loadSource(it.videoUrl);
     hls.attachMedia(video);
@@ -321,11 +371,13 @@ function attachVideo(video,it,wantPlay=false,isLoop=()=>false){
     video.addEventListener('loadedmetadata',seek,{once:true});
     if(wantPlay)playVideo(video);
   }
-  // 只播放当前台词对应的片段：循环模式回起点重播，否则播完自动停
+  // 播放「目标句 + 后续多句」这一段：字幕随播放逐句切换，播到段尾循环或停在段首
   video.addEventListener('timeupdate',()=>{
-    if(stop&&video.currentTime>=stop){
-      if(isLoop()){try{video.currentTime=start}catch(e){}}
-      else{video.pause();try{video.currentTime=start}catch(e){}}
+    b=bounds();
+    paintSub&&paintSub();
+    if(b.end&&video.currentTime>=b.end){
+      if(isLoop()){try{video.currentTime=b.start}catch(e){}}
+      else{video.pause();try{video.currentTime=b.start}catch(e){}}
     }
   });
 }
@@ -333,6 +385,8 @@ function attachVideo(video,it,wantPlay=false,isLoop=()=>false){
 function renderVideos(items,word){
   const grid=$('videoGrid');grid.innerHTML='';
   $('emptyBox').style.display=items.length?'none':'block';
+  if(activeCtx)activeCtx.abort();
+  const ctxCtrl=new AbortController();activeCtx=ctxCtrl;
   items.slice(0,3).forEach(it=>{
     const card=document.createElement('div');card.className='vcard';
     card.innerHTML=`
@@ -343,17 +397,44 @@ function renderVideos(items,word){
           ${it.cn?`<div class="cn">${escHtml(it.cn)}</div>`:''}
         </div>
         <span class="vbadge verified">33台词 · 实时</span>
-        <button class="loop-btn" type="button" title="循环播放这句台词">↻ 循环</button>
+        <button class="loop-btn" type="button" title="循环播放整段上下文台词">↻ 循环</button>
         <div class="play-overlay"><span>▶</span></div>
       </div>
       <div class="vbody">
         <div class="ven">${highlight(it.c||'',word)}</div>
         <div class="vcn">${escHtml(it.cn||'')}</div>
-        <div class="vmeta"><span><b>${escHtml(it.videoTitle||'')}</b></span><span>${escHtml(it.timeCode||'')}</span></div>
+        <div class="vmeta"><span><b>${escHtml(it.videoTitle||'')}</b></span><span class="ctx-meta">${escHtml(it.timeCode||'')}</span></div>
       </div>`;
     const frame=card.querySelector('.vframe'),video=card.querySelector('video'),
-      overlay=card.querySelector('.play-overlay'),loopBtn=card.querySelector('.loop-btn');
-    let attached=false,looping=false;
+      overlay=card.querySelector('.play-overlay'),loopBtn=card.querySelector('.loop-btn'),
+      subEn=card.querySelector('.vsub .en'),subCn=card.querySelector('.vsub .cn'),
+      ctxMeta=card.querySelector('.ctx-meta');
+    let attached=false,looping=false,ctx=null,curCueIdx=0;
+    const getWin=()=>ctx;
+
+    // 按当前播放时间逐句切换画面字幕；目标句高亮目标词
+    function paintSub(force=false){
+      if(!ctx)return;
+      const t=video.currentTime*1000;
+      let i=0;
+      for(let k=0;k<ctx.cues.length;k++){if(t>=ctx.cues[k].start-70)i=k}
+      if(!force&&i===curCueIdx)return;
+      curCueIdx=i;
+      const cue=ctx.cues[i];
+      subEn.innerHTML=(i===ctx.targetIdx)?highlight(cue.en,word):escHtml(cue.en);
+      subCn.textContent=cue.cn||'';
+      subCn.style.display=cue.cn?'':'none';
+    }
+
+    // 后台实时拉取该句前后约 15 秒的多句字幕（小请求，不耗积分）
+    const ctxPromise=fetchContext(it,ctxCtrl.signal).then(w=>{
+      if(!w)return;
+      ctx=w;
+      const extra=w.cues.length-1;
+      if(extra>0)ctxMeta.textContent=`${it.timeCode||''} · 上下文 ${w.cues.length} 句`;
+      paintSub(true);
+    }).catch(()=>{});
+
     loopBtn.addEventListener('click',e=>{
       e.stopPropagation();
       looping=!looping;loopBtn.classList.toggle('on',looping);
@@ -362,11 +443,22 @@ function renderVideos(items,word){
     video.addEventListener('play',()=>frame.classList.add('playing'));
     video.addEventListener('pause',()=>frame.classList.remove('playing'));
     video.addEventListener('ended',()=>frame.classList.remove('playing'));
+    const startPlay=async()=>{
+      // 等上下文就绪（最多 1.5s，超时回退单句），保证第一帧就按多句窗口播放
+      await Promise.race([ctxPromise,new Promise(r=>setTimeout(r,1500))]);
+      if(!attached){attached=true;attachVideo(video,it,true,()=>looping,getWin,paintSub)}
+      else{
+        const b=getWin();
+        if(b&&(video.currentTime<b.start-0.5||video.currentTime>b.end)){
+          try{video.currentTime=b.start}catch(e){}
+        }
+      }
+      playVideo(video);
+    };
     const toggle=()=>{
       document.querySelectorAll('video').forEach(v=>{if(v!==video)v.pause()});
-      if(!attached){attached=true;attachVideo(video,it,true,()=>looping)}
-      else if(video.paused){playVideo(video)}
-      else{video.pause()}
+      if(!attached||video.paused)startPlay();
+      else video.pause();
     };
     frame.addEventListener('click',e=>{
       const r=frame.getBoundingClientRect();

@@ -14,7 +14,7 @@ UPSTREAM_API = "https://33-api.agilestudio.cn/api"
 UPSTREAM_VIDEO = "https://cn-ssv-video.agilestudio.cn"
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-SAFE_API_PATH = re.compile(r"^/api/[A-Za-z0-9_/-]+$")
+SAFE_API_PATH = re.compile(r"^/api/[A-Za-z0-9_./-]+$")
 SAFE_VIDEO_PATH = re.compile(r"^[A-Za-z0-9_./-]+$")
 
 
@@ -90,7 +90,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         except Exception:
             pass
-        self.send_data(status, resp_headers, data, "application/json; charset=utf-8")
+        if path.endswith(".vtt"):
+            ctype = "text/vtt; charset=utf-8"
+        else:
+            ctype = "application/json; charset=utf-8"
+        self.send_data(status, resp_headers, data, ctype)
 
     def proxy_video(self):
         rel = urllib.parse.urlsplit(self.path).path[len("/video/"):]
