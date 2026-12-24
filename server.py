@@ -3,6 +3,7 @@
 import functools
 import http.server
 import json
+import os
 import posixpath
 import re
 import urllib.error
@@ -122,5 +123,5 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     http.server.ThreadingHTTPServer(
         ("0.0.0.0", 5004),
-        functools.partial(Handler, directory="/root/typewords-33tc-live"),
+        functools.partial(Handler, directory=os.path.dirname(os.path.abspath(__file__))),
     ).serve_forever()
