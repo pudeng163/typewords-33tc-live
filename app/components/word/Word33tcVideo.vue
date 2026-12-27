@@ -15,6 +15,7 @@ const emit = defineEmits<{
 const videoEl = ref<HTMLVideoElement | null>(null)
 const activeCueIdx = ref(0)
 const attached = ref(false)
+const isPlaying = ref(false)
 const loading = ref(false)
 const errorMsg = ref('')
 let hls: any = null
@@ -170,6 +171,29 @@ async function startPlay() {
   }
 }
 
+function onVideoPlay() {
+  isPlaying.value = true
+}
+
+function onVideoPause() {
+  isPlaying.value = false
+}
+
+/** 点击视频或控制按钮：未播放时开始/继续播放，播放中则暂停；保持当前进度，不重置本段 */
+function togglePlay() {
+  if (!attached.value) {
+    startPlay()
+    return
+  }
+  const v = videoEl.value
+  if (!v) return
+  if (v.paused || v.ended) {
+    startPlay()
+  } else {
+    v.pause()
+  }
+}
+
 function destroy() {
   if (hls) {
     try {
@@ -188,6 +212,7 @@ function destroy() {
     }
   }
   attached.value = false
+  isPlaying.value = false
   activeCueIdx.value = 0
 }
 
@@ -226,11 +251,11 @@ onBeforeUnmount(destroy)
         <div class="tc33-info-en" v-html="highlight(targetCue.en || video.target.c)"></div>
         <div class="tc33-info-cn">{{ targetCue.cn || video.target.cn }}</div>
         <button class="tc33-replay" type="button" @click.stop="replaySection">↻ 重播本段</button>
-        <div class="tc33-info-tip">点击字幕任意句可跳转，整段自动 AB 循环。</div>
+        <div class="tc33-info-tip">点击字幕任意句可跳转；点击视频画面可暂停/继续，整段自动 AB 循环。</div>
       </aside>
 
       <!-- 中栏：16:9 视频（非 16:9 片源两侧用模糊画面填充） -->
-      <div class="tc33-frame" :class="{ playing: attached }" @click="startPlay">
+      <div class="tc33-frame" :class="{ playing: attached && isPlaying, paused: attached && !isPlaying }" @click="togglePlay">
         <div class="tc33-bg" :style="video.coverUrl ? { backgroundImage: `url(${video.coverUrl})` } : undefined"></div>
         <video
           ref="videoEl"
@@ -240,15 +265,31 @@ onBeforeUnmount(destroy)
           referrerpolicy="no-referrer"
           :poster="video.coverUrl"
           @timeupdate="onTimeUpdate"
+          @play="onVideoPlay"
+          @pause="onVideoPause"
+          @ended="onVideoPause"
         ></video>
         <div v-if="!attached" class="tc33-play">
           <span>▶</span>
           <small>点击播放影视片段</small>
         </div>
+        <div v-else-if="!isPlaying && !errorMsg" class="tc33-paused">
+          <span>⏸</span>
+          <small>已暂停 · 点击继续播放</small>
+        </div>
         <div v-if="cues.length" class="tc33-sub">
           <div class="en" v-html="highlight(cues[activeCueIdx]?.en || video.target.c)"></div>
           <div class="cn">{{ cues[activeCueIdx]?.cn || video.target.cn }}</div>
         </div>
+        <button
+          v-if="attached && !errorMsg"
+          class="tc33-ctrl"
+          type="button"
+          :title="isPlaying ? '暂停' : '继续播放'"
+          @click.stop="togglePlay"
+        >
+          {{ isPlaying ? '⏸ 暂停' : '▶ 播放' }}
+        </button>
         <div v-if="errorMsg" class="tc33-frame-err">{{ errorMsg }}</div>
       </div>
 
@@ -445,9 +486,6 @@ onBeforeUnmount(destroy)
   background: #0b0b0c;
   cursor: pointer;
   user-select: none;
-  &.playing {
-    cursor: default;
-  }
   .tc33-bg {
     position: absolute;
     inset: -10%;
@@ -487,12 +525,59 @@ onBeforeUnmount(destroy)
   }
 }
 
+.tc33-paused {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.22);
+  color: white;
+  pointer-events: none;
+  span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    font-size: 22px;
+  }
+  small {
+    font-size: 12px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  }
+}
+
+.tc33-ctrl {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  border: none;
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  &:hover {
+    background: rgba(0, 0, 0, 0.75);
+  }
+}
+
 .tc33-sub {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 2;
+  z-index: 3;
   padding: 16px 10px 8px;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.78));
   color: white;
@@ -518,7 +603,7 @@ onBeforeUnmount(destroy)
   left: 8px;
   right: 8px;
   bottom: 8px;
-  z-index: 3;
+  z-index: 4;
   padding: 4px 8px;
   border-radius: 6px;
   background: rgba(224, 82, 82, 0.9);
