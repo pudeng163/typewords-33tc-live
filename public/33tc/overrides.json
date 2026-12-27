@@ -1,0 +1,30 @@
+{
+  "cancel": {
+    "sentences": [
+      { "c": "Cancel everything.", "cn": "全都取消了" },
+      { "c": "Cancel that.", "cn": "取消它吧!" },
+      { "c": "Cancel it!", "cn": "取消掉" }
+    ],
+    "video": {
+      "id": 1000,
+      "videoId": 3370,
+      "videoTitle": "广告狂人 第二季 Mad Men Season 2 第10集: 遗产继承 The Inheritance",
+      "timeCode": "00:29:33,640",
+      "videoUrl": "/video/33tc/122_3231824_10_84165a/122_3231824_10_84165a.m3u8",
+      "coverUrl": "/video/33tc/cover/ssv/20200912VvvHUGvA.jpg",
+      "startMilsec": 1773640,
+      "endMilsec": 1775060,
+      "target": { "c": "Cancel everything.", "cn": "全都取消了" },
+      "context": [
+        { "start": 1767350, "end": 1769280, "en": "And you have your meeting with Mr. Odino at 10 tomorrow.", "cn": "你和奥蒂诺先生的会议安排在明天十点" },
+        { "start": 1770220, "end": 1773470, "en": "And then lee garner, jr. and the tv department at 3.", "cn": "接下来是三点与李·加勒以及电视部的会面" },
+        { "start": 1773640, "end": 1775060, "en": "Cancel everything.", "cn": "全都取消了" },
+        { "start": 1775300, "end": 1776480, "en": "Yes, of course.", "cn": "是的  当然" },
+        { "start": 1776550, "end": 1778210, "en": "Reschedule for friday?", "cn": "全部重新安排到周五吗" }
+      ],
+      "contextStart": 1767.0,
+      "contextEnd": 1778.56,
+      "targetIdx": 2
+    }
+  }
+}
