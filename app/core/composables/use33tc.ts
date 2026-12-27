@@ -8,6 +8,8 @@ export interface TcResult {
 const ENABLED_KEY = 'typewords_use_33tc'
 const cache = new Map<string, TcResult>()
 const inflight = new Map<string, Promise<TcResult | null>>()
+/** 每个单词「换一批」轮换到的候选序号，保证每次切换不同影视片段 */
+const batchOffset = new Map<string, number>()
 let overridesPromise: Promise<Record<string, TcResult>> | null = null
 let overridesCache: Record<string, TcResult> | null = null
 
@@ -294,8 +296,16 @@ async function runFetch33tc(word: string, key: string, signal?: AbortSignal, for
     }
   }
 
-  const picked = pickTop(all, 3)
-  if (!picked.length) return null
+  const candidates = pickTop(all, 50)
+  if (!candidates.length) return null
+
+  const prevOffset = batchOffset.get(key) ?? 0
+  const offset = force ? (prevOffset + 1) % candidates.length : prevOffset % candidates.length
+  batchOffset.set(key, offset)
+  const picked: ScoredItem[] = []
+  for (let i = 0; i < Math.min(3, candidates.length); i++) {
+    picked.push(candidates[(offset + i) % candidates.length])
+  }
 
   const video = toVideoInfo(picked[0])
   try {
