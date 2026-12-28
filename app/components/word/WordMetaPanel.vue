@@ -56,6 +56,12 @@ const showDetails = computed(
     [WordPracticeType.FollowWrite, WordPracticeType.Spell].includes(props.effective.practiceType)
 )
 const showTranslation = computed(() => props.effective.revealAll || props.effective.isShowTranslate)
+const wordPhonetic = computed(() => {
+  const w = props.word
+  const uk = w.phonetic0 || ''
+  const us = w.phonetic1 || ''
+  return settingStore.soundType === 'uk' ? uk || us : us || uk
+})
 const showEtymology = computed(
   () =>
     props.effective.revealAll ||
@@ -183,6 +189,7 @@ defineExpose({ startPracticeSentence, playSentence })
           v-if="word.tcVideo"
           :video="word.tcVideo"
           :word="word.word"
+          :phonetic="wordPhonetic"
           @disable="toggle33tc"
           @refresh="() => tc33Actions?.refresh()"
         />
