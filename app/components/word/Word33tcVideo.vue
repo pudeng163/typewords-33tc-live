@@ -5,6 +5,7 @@ import type { TcVideoInfo } from '@/core/types/types.ts'
 const props = defineProps<{
   video: TcVideoInfo
   word: string
+  phonetic?: string
 }>()
 
 const emit = defineEmits<{
@@ -246,7 +247,10 @@ onBeforeUnmount(destroy)
       <!-- 左栏：本段重点信息 -->
       <aside class="tc33-info">
         <div class="tc33-info-kicker">重点单词</div>
-        <div class="tc33-info-word">{{ word }}</div>
+        <div class="tc33-info-word">
+          <span>{{ word }}</span>
+          <span v-if="phonetic" class="tc33-info-phonetic">/ {{ phonetic }} /</span>
+        </div>
         <div class="tc33-info-kicker">目标台词</div>
         <div class="tc33-info-en" v-html="highlight(targetCue.en || video.target.c)"></div>
         <div class="tc33-info-cn">{{ targetCue.cn || video.target.cn }}</div>
@@ -425,12 +429,23 @@ onBeforeUnmount(destroy)
 }
 
 .tc33-info-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   font-family: var(--en-article-family);
   font-size: 22px;
   line-height: 1.2;
   font-weight: 700;
   color: var(--color-link);
   word-break: break-word;
+}
+
+.tc33-info-phonetic {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-font-2);
+  white-space: nowrap;
 }
 
 .tc33-info-en {
