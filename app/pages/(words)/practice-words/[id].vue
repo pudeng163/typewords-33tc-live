@@ -29,6 +29,8 @@ import {
   usePracticeWordPersistence,
 } from '@/core/composables/practice-words/practice-word-session.ts'
 import { useDataSyncPersistence } from '@/core/composables/useDataSyncPersistence.ts'
+import { useCloudSync } from '@/core/composables/useCloudSync.ts'
+import { cloudState } from '@/core/cloud'
 import { ShortcutKey, WordPracticeMode } from '@/core/types/enum.ts'
 import WordMarkPickList, { type WordMarkPickResult } from '@/components/word/WordMarkPickList.vue'
 import {
@@ -58,6 +60,7 @@ const route = useRoute()
 const store = useBaseStore()
 const statStore = usePracticeStore()
 const dataSync = useDataSyncPersistence()
+const cloudSync = useCloudSync()
 const wordPersistence = usePracticeWordPersistence()
 const onboardingHostRef = ref<InstanceType<typeof PracticeOnboardingHost>>()
 const notifyPractice: PracticeNotifier = (level, message) => {
@@ -449,6 +452,16 @@ async function complete() {
       }
 
       await wordPersistence.clear()
+
+      // 每日背完单词后：若已登录 WorkBuddy，自动把本机进度同步到云端
+      if (cloudState.signedIn) {
+        try {
+          const uploaded = await cloudSync.syncAfterDailyStudy()
+          if (uploaded) console.log('[practice] 每日单词完成，已自动同步到云端')
+        } catch (error) {
+          console.error('[practice] 每日单词完成自动云端同步失败', error)
+        }
+      }
 
       let trackData = {
         funSpend: Date.now() - start,

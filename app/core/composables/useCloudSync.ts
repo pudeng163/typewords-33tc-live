@@ -78,6 +78,17 @@ export function useCloudSync() {
     }
   }
 
+  /**
+   * 每日背完单词后自动调用：只要已登录 WorkBuddy，就把当前学习进度同步到云端。
+   * 未登录时静默跳过；同步成功后会标记该账号已完成首次同步，后续改动继续自动双向同步。
+   */
+  async function syncAfterDailyStudy(): Promise<boolean> {
+    if (!cloudState.signedIn) return false
+    const db = getCloudDb()
+    if (!db) return false
+    return await pushLocal(db)
+  }
+
   /** 手动立即同步：按时间戳/版本号比较，本地新则上传、云端新则拉取 */
   async function syncNow(): Promise<boolean> {
     const db = getCloudSyncDb() ?? getCloudDb()
@@ -105,5 +116,5 @@ export function useCloudSync() {
     return false
   }
 
-  return { pushLocal, pullRemote, prepareAfterLogin, syncNow }
+  return { pushLocal, pullRemote, prepareAfterLogin, syncNow, syncAfterDailyStudy }
 }
