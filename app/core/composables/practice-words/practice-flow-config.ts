@@ -12,7 +12,7 @@ import type {
 
 /** 跟写分组大小，与 v1 groupSize 一致。 */
 export const GROUP_SIZE = PRACTICE_WORD_GROUP_SIZE
-export const CURRENT_FLOW_VERSION = 6
+export const CURRENT_FLOW_VERSION = 7
 
 export const STEP_TEMPLATE_META: Record<PracticeStepTemplateId, PracticeStepTemplate> = {
   followWrite: { id: 'followWrite', label: 'followWrite', practiceType: WordPracticeType.FollowWrite },
@@ -39,6 +39,13 @@ const WORD_LOOP_WITH_SPELL: PracticeWordAdvanceConfig = {
   subSteps: [{ templateId: 'spell' }],
 }
 
+/** 跟写 + 7 词 wordLoop + 先自测（英→中识别）再拼写（中→英） */
+const WORD_LOOP_WITH_RECOGNIZE_AND_SPELL: PracticeWordAdvanceConfig = {
+  type: 'wordLoop',
+  groupSize: GROUP_SIZE,
+  subSteps: [{ templateId: 'identify' }, { templateId: 'spell' }],
+}
+
 /** 标准错词清空 action：FollowWrite + wordLoop(Spell)，与 v1 行为对齐 */
 const WRONG_WORD_CLEAR_ACTION: PracticeEndAction = {
   type: 'wrongWordClear',
@@ -52,7 +59,9 @@ const DEFAULT_ON_END: PracticeEndAction[] = [WRONG_WORD_CLEAR_ACTION]
 /** 内置流程字典：key 为 flowId，存入 sessionSnapshot.flowId */
 export const BUILTIN_FLOWS: Record<string, PracticeFlowConfig> = {
   /**
-   * System 模式：新词（跟写7词一组→听写→默写）+ 复习（自测→听写→默写）
+   * System 模式：
+   * 新词（跟写7词一组 → 每组自测英→中 → 每组拼写中→英 → 默写 → 听写）
+   * 复习（自测英→中 → 默写 → 听写）
    */
   system: {
     id: 'system',
@@ -67,17 +76,17 @@ export const BUILTIN_FLOWS: Record<string, PracticeFlowConfig> = {
         steps: [
           {
             templateId: 'followWrite',
-            wordAdvance: WORD_LOOP_WITH_SPELL,
+            wordAdvance: WORD_LOOP_WITH_RECOGNIZE_AND_SPELL,
             onEnd: DEFAULT_ON_END,
             shuffleOnEnter: false,
           },
           {
-            templateId: 'listen',
+            templateId: 'dictation',
             shuffleOnEnter: true,
             onEnd: DEFAULT_ON_END,
           },
           {
-            templateId: 'dictation',
+            templateId: 'listen',
             shuffleOnEnter: true,
             onEnd: DEFAULT_ON_END,
           },
@@ -93,12 +102,12 @@ export const BUILTIN_FLOWS: Record<string, PracticeFlowConfig> = {
             onEnd: DEFAULT_ON_END,
           },
           {
-            templateId: 'listen',
+            templateId: 'dictation',
             shuffleOnEnter: true,
             onEnd: DEFAULT_ON_END,
           },
           {
-            templateId: 'dictation',
+            templateId: 'listen',
             shuffleOnEnter: true,
             onEnd: DEFAULT_ON_END,
           },
@@ -131,7 +140,7 @@ export const BUILTIN_FLOWS: Record<string, PracticeFlowConfig> = {
     ],
   },
   /**
-   * Review 模式：仅复习（自测→听写→默写）
+   * Review 模式：仅复习（自测→默写→听写）
    */
   review: {
     id: 'review',
@@ -149,12 +158,12 @@ export const BUILTIN_FLOWS: Record<string, PracticeFlowConfig> = {
             onEnd: DEFAULT_ON_END,
           },
           {
-            templateId: 'listen',
+            templateId: 'dictation',
             shuffleOnEnter: true,
             onEnd: DEFAULT_ON_END,
           },
           {
-            templateId: 'dictation',
+            templateId: 'listen',
             shuffleOnEnter: true,
             onEnd: DEFAULT_ON_END,
           },
