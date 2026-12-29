@@ -12,7 +12,7 @@ import type {
 
 /** 跟写分组大小，与 v1 groupSize 一致。 */
 export const GROUP_SIZE = PRACTICE_WORD_GROUP_SIZE
-export const CURRENT_FLOW_VERSION = 7
+export const CURRENT_FLOW_VERSION = 8
 
 export const STEP_TEMPLATE_META: Record<PracticeStepTemplateId, PracticeStepTemplate> = {
   followWrite: { id: 'followWrite', label: 'followWrite', practiceType: WordPracticeType.FollowWrite },
@@ -39,11 +39,11 @@ const WORD_LOOP_WITH_SPELL: PracticeWordAdvanceConfig = {
   subSteps: [{ templateId: 'spell' }],
 }
 
-/** 跟写 + 7 词 wordLoop + 先自测（英→中识别）再拼写（中→英） */
+/** 跟写 + 7 词 wordLoop：先自测（英→中识别）→ 再听写（听音拼写）→ 最后拼写（中→英） */
 const WORD_LOOP_WITH_RECOGNIZE_AND_SPELL: PracticeWordAdvanceConfig = {
   type: 'wordLoop',
   groupSize: GROUP_SIZE,
-  subSteps: [{ templateId: 'identify' }, { templateId: 'spell' }],
+  subSteps: [{ templateId: 'identify' }, { templateId: 'listen' }, { templateId: 'spell' }],
 }
 
 /** 标准错词清空 action：FollowWrite + wordLoop(Spell)，与 v1 行为对齐 */
@@ -60,7 +60,7 @@ const DEFAULT_ON_END: PracticeEndAction[] = [WRONG_WORD_CLEAR_ACTION]
 export const BUILTIN_FLOWS: Record<string, PracticeFlowConfig> = {
   /**
    * System 模式：
-   * 新词（跟写7词一组 → 每组自测英→中 → 每组拼写中→英 → 默写 → 听写）
+   * 新词（跟写7词一组 → 每组自测英→中 → 每组听写 → 每组拼写中→英 → 默写）
    * 复习（自测英→中 → 默写 → 听写）
    */
   system: {
@@ -82,11 +82,6 @@ export const BUILTIN_FLOWS: Record<string, PracticeFlowConfig> = {
           },
           {
             templateId: 'dictation',
-            shuffleOnEnter: true,
-            onEnd: DEFAULT_ON_END,
-          },
-          {
-            templateId: 'listen',
             shuffleOnEnter: true,
             onEnd: DEFAULT_ON_END,
           },
