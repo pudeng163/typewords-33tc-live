@@ -154,6 +154,21 @@ export function usePracticeWordTyping(options: PracticeWordTypingOptions) {
     const target = options.getWord().word
     const settings = options.getSettings()
 
+    // 空格不可能是单词首字符：空输入时按空格直接忽略，避免空格写进 input 导致整词错位/卡死
+    if (isSpace(event) && !input.value && options.getPracticeType() !== WordPracticeType.Dictation) return
+
+    // 防御：单词已完整输入（已答对，或整词模式已输满但答错）却处于未锁定状态时，先恢复锁定。
+    // 否则空格/字母会继续追加到 input，长度一旦超过目标就永远无法触发完成，界面卡死。
+    if (
+      !inputLock.value &&
+      options.getPracticeType() !== WordPracticeType.Dictation &&
+      input.value &&
+      (isWordCorrect.value ||
+        (wholeInputAttempt.value && isWholePracticeInputComplete(input.value, target)))
+    ) {
+      inputLock.value = true
+    }
+
     if (inputLock.value) {
       if (wholeInputAttempt.value && !isWordCorrect.value) {
         options.onNotice?.({ type: 'delete-reinput' })
@@ -169,8 +184,9 @@ export function usePracticeWordTyping(options: PracticeWordTypingOptions) {
           }
           clearJumpTimer()
           if (wordCompletedTime.value && now() - wordCompletedTime.value < settings.spaceCooldownTime) return
+          // 完成后保持锁定，等待 reset（单词/阶段切换）解锁；不要在这里解锁，
+          // 否则阶段切换未重置输入时，后续按键会继续追加到 input 导致卡死。
           completeTypeWord(false)
-          inputLock.value = false
         } else if (options.getShowWordResult()) {
           pressNumber++
           if (pressNumber >= 3) {

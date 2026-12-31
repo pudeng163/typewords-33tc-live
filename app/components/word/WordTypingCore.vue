@@ -19,6 +19,8 @@ interface IProps {
   showWordResult: boolean
   showFullWord: boolean
   wordFontSize: number
+  /** 当前练习阶段标识；阶段切换（即使切到的仍是同一个单词）也必须重置输入状态。 */
+  phaseKey?: string
   active?: boolean
 }
 
@@ -29,6 +31,7 @@ const props = withDefaults(defineProps<IProps>(), {
   showFullWord: false,
   isWordMasked: false,
   wordFontSize: 48,
+  phaseKey: '',
 })
 
 const emit = defineEmits<{
@@ -126,9 +129,9 @@ useOnKeyboardEventListener(
   () => {}
 )
 
-// 按单词文本重置输入；例句/视频覆盖更新（新对象但同一个词）不影响正在拼写的输入
+// 按单词文本或练习阶段重置输入；例句/视频覆盖更新（新对象但同一个词、同一阶段）不影响正在拼写的输入
 watch(
-  () => props.word.word,
+  [() => props.word.word, () => props.phaseKey],
   () => resetTypingCore(WordPlayTrigger.NewWord),
   { immediate: true }
 )

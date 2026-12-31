@@ -356,6 +356,7 @@ useEvents([
             :word="word"
             :active="isTypingWord && !editingNote"
             :practiceType="practiceType"
+            :phaseKey="phaseKey"
             :isWordMasked="effective.isWordMasked"
             v-model:showWordResult="showWordResult"
             :showFullWord="showFullWord"
