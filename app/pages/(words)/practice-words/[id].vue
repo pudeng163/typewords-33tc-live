@@ -51,6 +51,7 @@ import {
   set33tcEnabled,
   type TcResult,
 } from '@/core/composables/use33tc.ts'
+import { preloadKaoyanExam } from '@/core/composables/useKaoyanExam.ts'
 
 const settingStore = useSettingStore()
 const runtimeStore = useRuntimeStore()
@@ -98,6 +99,7 @@ let tcOverride = $ref<({ word: string } & TcResult) | null>(null)
 let tc33Seq = 0
 let tc33Enabled = $ref(is33tcEnabled())
 preload33tcOverrides()
+preloadKaoyanExam()
 
 /** 预取前后相邻单词的 33台词，切词时同步命中缓存，界面直接显示影视例句，不再先闪原例句 */
 function preload33tcNeighbors(current: string) {

@@ -28,6 +28,9 @@ import { useRouter } from 'vue-router'
 import { getBrowserKey, useTTsPlayAudio } from '@/core/hooks/sound.ts'
 import Word33tcVideo from '@/components/word/Word33tcVideo.vue'
 import { is33tcEnabled } from '@/core/composables/use33tc.ts'
+import WordKaoyanExam from '@/components/word/WordKaoyanExam.vue'
+import { isKaoyanExamEnabled, setKaoyanExamEnabled } from '@/core/composables/useKaoyanExam.ts'
+import { useBaseStore } from '@/core/stores/base.ts'
 
 const { t: $t } = useI18n()
 
@@ -148,6 +151,29 @@ function toggle33tc() {
   tc33On.value = !tc33On.value
 }
 
+/* ===== 考研真题原句（1998–2025 考研英语一/二 真题文章） ===== */
+const baseStore = useBaseStore()
+const kaoyanExamOn = ref(isKaoyanExamEnabled())
+// 当前单词命中的真题原句条数（由 WordKaoyanExam 回传，0 时不渲染整个区块）
+const examQuoteCount = ref(0)
+const canReenableKaoyanExam = computed(
+  () => baseStore.sdict?.enName === 'kaoyan' || String(baseStore.sdict?.id) === '7'
+)
+function toggleKaoyanExam() {
+  kaoyanExamOn.value = !kaoyanExamOn.value
+  setKaoyanExamEnabled(kaoyanExamOn.value)
+  if (!kaoyanExamOn.value) examQuoteCount.value = 0
+}
+function onExamQuoteCount(count: number) {
+  examQuoteCount.value = count
+}
+watch(
+  () => props.word.word,
+  () => {
+    if (!kaoyanExamOn.value) examQuoteCount.value = 0
+  }
+)
+
 function onCompleteSentence(text: string) {
   //简单比对，句子里面是否有当前单词，没有则为错
   if (!text.includes(props.word.word)) emit('wrong')
@@ -173,6 +199,27 @@ defineExpose({ startPracticeSentence, playSentence })
     <template v-if="word?.trans?.length">
       <div class="translate flex flex-col items-center gap-2 my-2" v-opacity:noAnim="showTranslation">
         <TranslationList :word="word" :showFull="!effective.isWordMasked" />
+      </div>
+    </template>
+
+    <!-- 考研真题原句：在 1998–2025 考研英语一/二 真题文章里定位包含当前单词的原句与整段 -->
+    <template v-if="kaoyanExamOn || canReenableKaoyanExam">
+      <div v-opacity="showDetails" class="kaoyan-exam-block">
+        <template v-if="!kaoyanExamOn || examQuoteCount > 0">
+          <div class="line-white my-2"></div>
+          <div class="tc33-toggle-row">
+            <button type="button" class="tc33-toggle-btn" @click.stop="toggleKaoyanExam">
+              {{ kaoyanExamOn ? '考研真题原句 · 已开启（点击隐藏）' : '显示考研真题原句' }}
+            </button>
+          </div>
+        </template>
+        <WordKaoyanExam
+          v-if="kaoyanExamOn"
+          :word="word.word"
+          :masked="effective.isWordMasked"
+          @play="playTtsWithGuide"
+          @count="onExamQuoteCount"
+        />
       </div>
     </template>
 
