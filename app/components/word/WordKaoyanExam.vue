@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue'
 import { VolumeIcon } from '@/base'
 import {
   fetchKaoyanExamQuotes,
+  loadKaoyanExamZh,
   peekKaoyanExamQuotes,
   splitExamHighlight,
   type KaoyanExamQuote,
@@ -29,6 +30,12 @@ const index = ref(0)
 const expanded = ref(false)
 let seq = 0
 
+/** 中文译文默认不显示，用户点击「显示中文」才展开（首次点击时懒加载 zh.json） */
+const showZh = ref(false)
+const zhLoading = ref(false)
+const zhError = ref(false)
+const zhItems = ref<string[][] | null>(null)
+
 const current = computed<KaoyanExamQuote | null>(() => quotes.value[index.value] || null)
 
 const sentenceSegments = computed(() => {
@@ -36,24 +43,61 @@ const sentenceSegments = computed(() => {
   return q ? splitExamHighlight(q.en, q.forms, props.masked) : []
 })
 
+const zhSentence = computed(() => {
+  const q = current.value
+  const items = zhItems.value
+  if (!q || !items) return ''
+  return items[q.passageIndex]?.[q.sentenceIndex] || ''
+})
+
 const paragraphRows = computed(() => {
   const q = current.value
   if (!q) return []
+  const items = showZh.value ? zhItems.value : null
   return q.paragraphSents.map((s, i) => ({
     index: i,
     isTarget: i === q.sentenceIndex,
     segments: splitExamHighlight(s, q.forms, props.masked),
+    zh: items?.[q.passageIndex]?.[i] || '',
   }))
 })
+
+function resetZh() {
+  showZh.value = false
+  zhError.value = false
+}
+
+async function toggleZh() {
+  if (showZh.value) {
+    showZh.value = false
+    return
+  }
+  zhError.value = false
+  showZh.value = true
+  if (zhItems.value) return
+  zhLoading.value = true
+  try {
+    const items = await loadKaoyanExamZh()
+    if (items) zhItems.value = items
+    else {
+      showZh.value = false
+      zhError.value = true
+    }
+  } finally {
+    zhLoading.value = false
+  }
+}
 
 function prevQuote() {
   if (!quotes.value.length) return
   index.value = (index.value - 1 + quotes.value.length) % quotes.value.length
+  resetZh()
 }
 
 function nextQuote() {
   if (!quotes.value.length) return
   index.value = (index.value + 1) % quotes.value.length
+  resetZh()
 }
 
 function toggleExpanded() {
@@ -64,6 +108,7 @@ function load(word: string) {
   const mySeq = ++seq
   index.value = 0
   expanded.value = false
+  resetZh()
   const peek = peekKaoyanExamQuotes(word)
   if (peek) {
     quotes.value = peek
@@ -108,6 +153,12 @@ watch(
       </template>
     </p>
 
+    <p v-if="showZh" class="kc-zh">
+      <template v-if="zhLoading">中文翻译加载中…</template>
+      <template v-else>{{ zhSentence || '（本句暂无中文翻译）' }}</template>
+    </p>
+    <p v-else-if="zhError" class="kc-zh is-error">中文翻译加载失败，再点一次「显示中文」重试</p>
+
     <div class="kc-actions">
       <template v-if="quotes.length > 1">
         <button type="button" class="kc-btn" title="上一句" @click.stop="prevQuote">‹ 上一句</button>
@@ -115,6 +166,15 @@ watch(
         <button type="button" class="kc-btn" title="下一句" @click.stop="nextQuote">下一句 ›</button>
       </template>
       <span class="kc-grow"></span>
+      <button
+        type="button"
+        class="kc-btn"
+        :class="{ 'is-on': showZh }"
+        title="显示或隐藏本句的中文翻译（默认不显示）"
+        @click.stop="toggleZh"
+      >
+        {{ showZh ? '隐藏中文' : '显示中文' }}
+      </button>
       <button type="button" class="kc-btn" @click.stop="toggleExpanded">
         {{ expanded ? '收起整段' : '展开整段' }}
       </button>
@@ -131,6 +191,7 @@ watch(
           <mark v-if="seg.hit" class="kc-hit">{{ seg.t }}</mark>
           <template v-else>{{ seg.t }}</template>
         </template>
+        <span v-if="row.zh" class="kc-para-zh">{{ row.zh }}</span>
       </p>
     </div>
   </div>
@@ -193,6 +254,19 @@ watch(
     padding: 0 1px;
   }
 
+  .kc-zh {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--color-sub-text);
+    font-family: var(--zh-article-family);
+    word-break: break-word;
+
+    &.is-error {
+      font-size: 12px;
+    }
+  }
+
   .kc-actions {
     display: flex;
     align-items: center;
@@ -222,6 +296,11 @@ watch(
       color: var(--color-link);
       border-color: var(--color-link);
     }
+
+    &.is-on {
+      color: var(--color-link);
+      border-color: var(--color-link);
+    }
   }
 
   .kc-paragraph {
@@ -244,6 +323,16 @@ watch(
     &.is-target {
       color: var(--color-font-2);
     }
+  }
+
+  .kc-para-zh {
+    display: block;
+    margin-top: 1px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--color-sub-text);
+    opacity: 0.9;
+    font-family: var(--zh-article-family);
   }
 }
 

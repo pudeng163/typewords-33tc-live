@@ -5,6 +5,8 @@
  * 数据由 scripts/build-kaoyan-exam.mjs 生成到 public/kaoyan-exam/：
  *   - words.json     词 → 命中的词形 + [[段落下标, 句子下标], ...]
  *   - passages.json  段落列表（出处元数据 + 逐句切分）
+ * 中文译文由 scripts/build-kaoyan-exam-zh.mjs 生成：
+ *   - zh.json        逐句中译文（点击「显示中文」时懒加载）
  */
 
 export type KaoyanExamPart = 'reading' | 'partB' | 'cloze' | 'translation'
@@ -41,6 +43,8 @@ export interface KaoyanExamQuote {
   sentenceIndex: number
   /** 段落序号（从 0 开始） */
   paragraphIndex: number
+  /** 在 passages.json 中的下标（用于查中文译文） */
+  passageIndex: number
 }
 
 export interface KaoyanExamHighlightSegment {
@@ -51,11 +55,42 @@ export interface KaoyanExamHighlightSegment {
 const ENABLED_KEY = 'typewords_use_kaoyan_exam'
 const WORDS_URL = '/kaoyan-exam/words.json'
 const PASSAGES_URL = '/kaoyan-exam/passages.json'
+const ZH_URL = '/kaoyan-exam/zh.json'
 
 let wordsData: Record<string, KaoyanExamWordEntry> | null = null
 let passagesData: KaoyanExamRawPassage[] | null = null
 let loadPromise: Promise<void> | null = null
 const quoteCache = new Map<string, KaoyanExamQuote[]>()
+
+/** 逐句中译文（与 passages.json 同序对齐），仅在点击「显示中文」后懒加载 */
+let zhData: string[][] | null = null
+let zhLoadPromise: Promise<string[][] | null> | null = null
+
+/**
+ * 懒加载真题中文译文（按需下载 zh.json，加载成功后常驻内存）。
+ * 失败返回 null，并允许下次点击重试。
+ */
+export function loadKaoyanExamZh(): Promise<string[][] | null> {
+  if (zhData) return Promise.resolve(zhData)
+  if (zhLoadPromise) return zhLoadPromise
+  if (typeof window === 'undefined') return Promise.resolve(null)
+  zhLoadPromise = fetch(ZH_URL, { cache: 'no-cache' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      const items = j && (j.items || j)
+      if (Array.isArray(items) && items.length) {
+        zhData = items
+        return zhData
+      }
+      zhLoadPromise = null
+      return null
+    })
+    .catch(() => {
+      zhLoadPromise = null
+      return null
+    })
+  return zhLoadPromise
+}
 
 export function isKaoyanExamEnabled(): boolean {
   if (typeof localStorage === 'undefined') return true
@@ -177,6 +212,7 @@ function buildQuotes(word: string): KaoyanExamQuote[] | null {
       paragraphSents: p.x,
       sentenceIndex: si,
       paragraphIndex: p.i,
+      passageIndex: pi,
     })
   }
   return quotes
